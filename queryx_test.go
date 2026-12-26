@@ -164,6 +164,73 @@ func TestQueryxBindStruct(t *testing.T) {
 	})
 }
 
+func TestQueryxBindStructNil(t *testing.T) {
+	type Embedded struct {
+		Age int
+	}
+	type person struct {
+		*Embedded
+		Name string
+	}
+
+	tests := []struct {
+		name     string
+		arg      interface{}
+		names    []string
+		fallback map[string]interface{}
+		want     []interface{}
+	}{
+		{
+			name:     "untyped nil",
+			arg:      nil,
+			names:    []string{"name", "age"},
+			fallback: map[string]interface{}{"name": "map", "age": 42},
+			want:     []interface{}{"map", 42},
+		},
+		{
+			name:     "typed nil pointer",
+			arg:      (*person)(nil),
+			names:    []string{"name", "age"},
+			fallback: map[string]interface{}{"name": "map", "age": 42},
+			want:     []interface{}{"map", 42},
+		},
+		{
+			name:     "nil embedded pointer",
+			arg:      &person{Name: "struct"},
+			names:    []string{"name", "age"},
+			fallback: map[string]interface{}{"name": "map", "age": 42},
+			want:     []interface{}{"struct", 42},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if _, err := Query(nil, test.names).bindStructArgs(test.arg, nil); err == nil {
+				t.Error("expected an error without a fallback")
+			}
+
+			args, err := Query(nil, test.names).bindStructArgs(test.arg, test.fallback)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(args, test.want); diff != "" {
+				t.Error("args mismatch", diff)
+			}
+		})
+	}
+
+	t.Run("nil pointer field", func(t *testing.T) {
+		v := struct{ Name *string }{}
+		args, err := Query(nil, []string{"name"}).bindStructArgs(v, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if diff := cmp.Diff(args, []interface{}{(*string)(nil)}); diff != "" {
+			t.Error("args mismatch", diff)
+		}
+	})
+}
+
 func TestQueryxBindMap(t *testing.T) {
 	v := map[string]interface{}{
 		"name":  "name",
